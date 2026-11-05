@@ -1,5 +1,6 @@
 package com.scc.ui;
 
+import com.scc.dao.ActivityLogDao;
 import com.scc.dao.PaymentDao;
 import com.scc.dao.PaymentDao.Payment;
 import com.scc.dao.PaymentDao.Summary;
@@ -20,6 +21,7 @@ public class FrontDesk {
     private final Scanner scanner;
     private final UserDao userDao;
     private final PaymentDao paymentDao = new PaymentDao();
+    private final ActivityLogDao logDao = new ActivityLogDao();
 
     public FrontDesk(Scanner scanner, UserDao userDao) {
         this.scanner = scanner;
@@ -53,7 +55,7 @@ public class FrontDesk {
                     viewMembers();
                     break;
                 case "2":
-                    processPayment();
+                    processPayment(frontDesk);
                     break;
                 case "3":
                     viewPayments();
@@ -98,7 +100,7 @@ public class FrontDesk {
 
 
 
-    private void processPayment() {
+    private void processPayment(User frontDesk) {
         viewMembers();
 
         // 1. Pick the member
@@ -167,6 +169,15 @@ public class FrontDesk {
             System.out.println("->Payment failed.");
             return;
         }
+
+        // Record the payment in the audit trail
+        logDao.logAction(frontDesk.u_id(), "PAYMENT_PROCESSED",
+                "FrontDesk [" + frontDesk.u_id() + "] processed " + p.plan() + " payment for User ID " + member.u_id());
+
+        // Record the membership status change (lifecycle update) in the audit trail
+        logDao.logAction(frontDesk.u_id(), "MEMBERSHIP_STATUS_UPDATED",
+                "Updated membership status of User " + member.u_id() + " from "
+                        + member.status() + " to APPROVED (valid until " + p.expDate() + ")");
 
         // 5. Receipt
         System.out.println("\n======================PAYMENT RECEIPT=======================");

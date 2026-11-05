@@ -27,6 +27,15 @@ public class DatabaseInitializer {
                     "expiry_date TEXT NOT NULL, " +
                     "FOREIGN KEY (u_id) REFERENCES users(u_id) ON DELETE CASCADE)";
 
+    private static final String ACTIVITY_LOGS_TABLE =
+            "CREATE TABLE IF NOT EXISTS activity_logs (" +
+                    "log_id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+                    "u_id INTEGER NOT NULL, " +
+                    "action_type TEXT NOT NULL, " +
+                    "description TEXT NOT NULL, " +
+                    "timestamp TEXT NOT NULL DEFAULT (datetime('now','localtime')), " +
+                    "FOREIGN KEY (u_id) REFERENCES users(u_id) ON DELETE CASCADE)";
+
     // Call once at startup, before any DAO is used. Order matters: users first, then payments.
     public static void initialize() {
         System.out.println("Using database: " + DatabaseConnection.getDatabaseFile().getAbsolutePath());
@@ -38,6 +47,7 @@ public class DatabaseInitializer {
              Statement st = conn.createStatement()) {
             st.execute(USERS_TABLE);
             st.execute(PAYMENTS_TABLE);
+            st.execute(ACTIVITY_LOGS_TABLE);
         } catch (SQLException e) {
             System.err.println("Could not initialize database: " + e.getMessage());
         }

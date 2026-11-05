@@ -1,5 +1,6 @@
 package com.scc.ui;
 
+import com.scc.dao.ActivityLogDao;
 import com.scc.dao.UserDao;
 import com.scc.model.User;
 
@@ -10,6 +11,7 @@ public class Authentication {
     // Shared Scanner and UserDao passed in from Main
     private final Scanner scanner;
     private final UserDao userDao;
+    private final ActivityLogDao logDao = new ActivityLogDao();
 
     public Authentication(Scanner scanner, UserDao userDao) {
         this.scanner = scanner;
@@ -70,7 +72,21 @@ public class Authentication {
             return;
         }
 
+        logDao.logAction(user.u_id(), "USER_LOGIN",
+                "User [" + user.name() + "] (ID: " + user.u_id() + ") logged in.");
+
         routeByRole(user);
+
+        // The dashboard returned, so the user logged out
+        logout(user);
+    }
+
+
+
+    // Records the logout in the audit trail
+    private void logout(User user) {
+        logDao.logAction(user.u_id(), "USER_LOGOUT",
+                "User [" + user.name() + "] (ID: " + user.u_id() + ") logged out.");
     }
 
 

@@ -1,6 +1,8 @@
 package com.scc.ui;
 
+import com.scc.dao.ActivityLogDao;
 import com.scc.dao.UserDao;
+import com.scc.model.ActivityLog;
 import com.scc.model.User;
 
 import java.util.List;
@@ -11,6 +13,7 @@ public class Admin {
     // Shared Scanner and UserDao passed in from Main
     private final Scanner scanner;
     private final UserDao userDao;
+    private final ActivityLogDao logDao = new ActivityLogDao();
 
     public Admin(Scanner scanner, UserDao userDao) {
         this.scanner = scanner;
@@ -37,7 +40,8 @@ public class Admin {
             System.out.println("| 4. Add New User                                          |");
             System.out.println("| 5. Update User Role / Status                             |");
             System.out.println("| 6. Delete User Account                                   |");
-            System.out.println("| 7. Logout                                                |");
+            System.out.println("| 7. View System Audit Logs                                |");
+            System.out.println("| 8. Logout                                                |");
             System.out.println("+----------------------------------------------------------+");
             System.out.print("Select: ");
 
@@ -51,10 +55,10 @@ public class Admin {
                     viewPendingUsers();
                     break;
                 case "3":
-                    approveUser();
+                    approveUser(admin);
                     break;
                 case "4":
-                    addUser();
+                    addUser(admin);
                     break;
                 case "5":
                     updateUser(admin);
@@ -63,10 +67,13 @@ public class Admin {
                     deleteUser(admin);
                     break;
                 case "7":
+                    viewAuditLogs(admin);
+                    break;
+                case "8":
                     loggedIn = false;
                     break;
                 default:
-                    System.out.println("->Invalid option. Please choose 1-7.");
+                    System.out.println("->Invalid option. Please choose 1-8.");
             }
         }
     }
@@ -109,7 +116,7 @@ public class Admin {
 
 
 
-    private void approveUser() {
+    private void approveUser(User admin) {
         List<User> pending = viewPendingUsers();
         if (pending.isEmpty()) {
             return;
@@ -139,6 +146,8 @@ public class Admin {
             // Approve
             if (userDao.approveUser(id)) {
                 System.out.println("->USER ID: " + id + " APPROVED SUCCESSFULLY!");
+                logDao.logAction(admin.u_id(), "USER_APPROVED",
+                        "Admin [" + admin.u_id() + "] approved account for User ID " + id);
             } else {
                 System.out.println("->Approval failed.");
             }
@@ -186,7 +195,11 @@ public class Admin {
         }
 
         // Save (only the role and status change). The DAO prints the result message.
-        userDao.updateUserAndStatus(userId, newRole, newStatus);
+        if (userDao.updateUserAndStatus(userId, newRole, newStatus)) {
+            logDao.logAction(currentAdmin.u_id(), "USER_UPDATED",
+                    "Admin [" + currentAdmin.u_id() + "] changed role of User " + userId
+                            + " to " + newRole + " (" + newStatus + ")");
+        }
     }
 
 
@@ -245,7 +258,7 @@ public class Admin {
 
 
 
-    private void addUser() {
+    private void addUser(User admin) {
         System.out.println("\n========================ADD NEW USER========================");
 
         // Ask for the details
@@ -280,6 +293,8 @@ public class Admin {
         // Save (admin-created accounts need no approval)
         if (userDao.createUser(name, email, password, role, "APPROVED")) {
             System.out.println("->USER ADDED SUCCESSFULLY!");
+            logDao.logAction(admin.u_id(), "USER_CREATED",
+                    "Admin [" + admin.u_id() + "] created " + role + " account: " + name);
         } else {
             System.out.println("->Failed to add user.");
         }
@@ -307,8 +322,105 @@ public class Admin {
         // Delete
         if (userDao.deleteUser(id)) {
             System.out.println("->USER ID: " + id + " DELETED SUCCESSFULLY!");
+            logDao.logAction(admin.u_id(), "USER_DELETED",
+                    "Admin [" + admin.u_id() + "] deleted User ID " + id);
         } else {
             System.out.println("->User not found or delete failed.");
+        }
+    }
+
+
+
+    //////////////////////////////////////////////////////////////
+    // SYSTEM AUDIT LOGS
+    //////////////////////////////////////////////////////////////
+
+    // Audit log submenu
+    private void viewAuditLogs(User admin) {
+        boolean back = false;
+
+        while (!back) {
+            System.out.println("\n=======================SYSTEM AUDIT LOGS====================");
+            System.out.println("1. View All System Logs");
+            System.out.println("2. Filter Logs by User ID");
+            System.out.println("3. Clear Historical Logs");
+            System.out.println("0. Back");
+            System.out.print("Select: ");
+
+            String choice = scanner.nextLine().trim();
+
+            switch (choice) {
+                case "1":
+                    displayLogTable(logDao.getAllLogs(), "ALL SYSTEM LOGS");
+                    break;
+                case "2":
+                    viewAllUsers();
+                    int id = readIntInput("\nEnter User ID to filter (or 0 to cancel): ");
+                    if (id == 0) {
+                        System.out.println("->Filter cancelled.");
+                    } else {
+                        displayLogTable(logDao.getLogsByUserId(id), "LOGS FOR USER ID " + id);
+                    }
+                    break;
+                case "3":
+                    clearLogs(admin);
+                    break;
+                case "0":
+                    back = true;
+                    break;
+                default:
+                    System.out.println("->Invalid option. Please choose 0-3.");
+            }
+        }
+    }
+
+    // Aligned console table: %-5s | %-6s | %-18s | %-35s | %-20s
+    private void displayLogTable(List<ActivityLog> logs, String title) {
+        int left = (60 - title.length()) / 2;
+        int right = 60 - title.length() - left;
+        System.out.println("\n" + "=".repeat(left) + title + "=".repeat(right));
+
+        if (logs.isEmpty()) {
+            System.out.println(" -> No records found.");
+            return;
+        }
+
+        String line = "+" + "-".repeat(7) + "+" + "-".repeat(8) + "+" + "-".repeat(20)
+                + "+" + "-".repeat(37) + "+" + "-".repeat(22) + "+";
+
+        System.out.println(line);
+        System.out.printf("| %-5s | %-6s | %-18s | %-35s | %-20s |%n",
+                "LOG", "USER", "ACTION", "DESCRIPTION", "TIMESTAMP");
+        System.out.println(line);
+
+        for (ActivityLog l : logs) {
+            String desc = l.description();
+            if (desc.length() > 35) {
+                desc = desc.substring(0, 32) + "...";
+            }
+            System.out.printf("| %-5s | %-6s | %-18s | %-35s | %-20s |%n",
+                    l.logId(), l.uId(), l.actionType(), desc, l.timestamp());
+        }
+
+        System.out.println(line);
+    }
+
+    // Clears the logs only after an explicit YES, and records that the clearing happened
+    private void clearLogs(User admin) {
+        System.out.print("This will permanently delete ALL logs. Type YES to confirm: ");
+        String confirm = scanner.nextLine().trim();
+
+        if (!confirm.equals("YES")) {
+            System.out.println("->Clear cancelled.");
+            return;
+        }
+
+        if (logDao.clearLogs()) {
+            System.out.println("->ALL LOGS CLEARED SUCCESSFULLY!");
+            logDao.logAction(admin.u_id(), "LOGS_CLEARED",
+                    "Admin [" + admin.u_id() + "] cleared all activity logs");
+        } else {
+            System.out.println("->Failed to clear logs.");
         }
     }
 }

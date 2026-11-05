@@ -1,5 +1,6 @@
 package com.scc.ui;
 
+import com.scc.dao.ActivityLogDao;
 import com.scc.dao.PaymentDao;
 import com.scc.dao.PaymentDao.Payment;
 import com.scc.dao.UserDao;
@@ -13,6 +14,7 @@ public class Customer {
     private final Scanner scanner;
     private final UserDao userDao;
     private final PaymentDao paymentDao = new PaymentDao();
+    private final ActivityLogDao logDao = new ActivityLogDao();
 
     public Customer(Scanner scanner, UserDao userDao) {
         this.scanner = scanner;
@@ -111,6 +113,10 @@ public class Customer {
             System.out.println("->Payment failed.");
             return;
         }
+
+        // Record the subscription in the audit trail
+        logDao.logAction(customer.u_id(), "SUBSCRIPTION_APPLIED",
+                "Customer [" + customer.u_id() + "] applied " + p.plan() + " subscription");
 
         // 4. Receipt
         System.out.println("\n======================PAYMENT RECEIPT=======================");
